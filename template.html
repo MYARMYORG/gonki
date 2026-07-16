@@ -1,0 +1,1332 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>🏁 Гонки – меню</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #0a0a1a;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            font-family: 'Segoe UI', Tahoma, sans-serif;
+            user-select: none;
+        }
+
+        .game-wrapper {
+            background: #151530;
+            padding: 20px;
+            border-radius: 24px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.8);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            perspective: 1200px;
+        }
+
+        .game-container {
+            position: relative;
+            border-radius: 16px;
+            overflow: hidden;
+            box-shadow: inset 0 0 30px rgba(0, 0, 0, 0.6);
+            transform-style: preserve-3d;
+        }
+
+        canvas {
+            display: block;
+            width: 400px;
+            height: 700px;
+            background: #1a2a1a;
+            cursor: none;
+        }
+
+        /* HUD */
+        .hud {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            padding: 12px 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            pointer-events: none;
+            z-index: 10;
+            background: linear-gradient(to bottom, rgba(0, 0, 0, 0.6), transparent);
+        }
+
+        .hud-item {
+            color: #fff;
+            font-weight: 700;
+            text-shadow: 0 2px 12px rgba(0, 0, 0, 0.8);
+            font-size: 14px;
+            background: rgba(0, 0, 0, 0.4);
+            padding: 4px 14px;
+            border-radius: 20px;
+            backdrop-filter: blur(4px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            transform: translateZ(10px);
+        }
+        .hud-item span {
+            color: #ffd700;
+        }
+        .hud-speed span {
+            color: #7bf5ff;
+        }
+
+        .hud-horn {
+            pointer-events: all;
+            background: rgba(255, 215, 0, 0.15);
+            border: 1px solid rgba(255, 215, 0, 0.3);
+            cursor: pointer;
+            transition: all 0.15s;
+            font-size: 22px;
+            padding: 2px 12px;
+            border-radius: 30px;
+            transform: translateZ(15px);
+        }
+        .hud-horn:active {
+            transform: scale(0.85) translateZ(5px);
+            background: rgba(255, 215, 0, 0.35);
+        }
+
+        /* Эффект сигнала */
+        .horn-flash {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%) translateZ(50px);
+            color: #ffd700;
+            font-size: 60px;
+            font-weight: 900;
+            text-shadow: 0 0 40px rgba(255, 215, 0, 0.6);
+            pointer-events: none;
+            z-index: 12;
+            opacity: 0;
+        }
+        .horn-flash.show {
+            animation: hornPulse 0.4s ease-out forwards;
+        }
+        @keyframes hornPulse {
+            0% {
+                transform: translate(-50%, -50%) translateZ(50px) scale(0.5);
+                opacity: 1;
+            }
+            100% {
+                transform: translate(-50%, -50%) translateZ(100px) scale(1.8);
+                opacity: 0;
+            }
+        }
+
+        /* ===== 3D Меню (overlay) ===== */
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(8px);
+            z-index: 20;
+            padding: 30px;
+            transition: opacity 0.5s ease, transform 0.5s ease;
+            border-radius: 16px;
+            transform-style: preserve-3d;
+            perspective: 800px;
+            opacity: 0;
+            transform: rotateY(-15deg) scale(0.95);
+            pointer-events: none;
+        }
+        .overlay:not(.hidden) {
+            opacity: 1;
+            transform: rotateY(0deg) scale(1);
+            pointer-events: all;
+        }
+        .overlay.hidden {
+            opacity: 0;
+            transform: rotateY(15deg) scale(0.95);
+            pointer-events: none;
+        }
+
+        .overlay-content {
+            transform-style: preserve-3d;
+            transform: translateZ(30px);
+            text-align: center;
+            width: 100%;
+            max-width: 320px;
+        }
+
+        .overlay-title {
+            font-size: 48px;
+            font-weight: 900;
+            color: #fff;
+            text-shadow: 0 4px 30px rgba(0, 0, 0, 0.6);
+            margin-bottom: 12px;
+            transform: translateZ(20px);
+            letter-spacing: 2px;
+        }
+        .overlay-title .highlight {
+            color: #ffd700;
+            text-shadow: 0 0 20px rgba(255, 215, 0, 0.4), 0 4px 10px rgba(0, 0, 0, 0.5);
+        }
+
+        /* Кнопки меню */
+        .menu-btn {
+            display: block;
+            width: 100%;
+            padding: 14px 20px;
+            margin: 8px 0;
+            background: rgba(255, 255, 255, 0.05);
+            border: 2px solid rgba(255, 215, 0, 0.3);
+            border-radius: 50px;
+            color: #fff;
+            font-size: 18px;
+            font-weight: 700;
+            letter-spacing: 1px;
+            cursor: pointer;
+            transition: all 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            transform: translateZ(15px);
+            text-transform: uppercase;
+            backdrop-filter: blur(4px);
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
+        }
+        .menu-btn:hover {
+            transform: translateZ(35px) scale(1.03);
+            background: rgba(255, 215, 0, 0.15);
+            border-color: #ffd700;
+            box-shadow: 0 8px 30px rgba(255, 215, 0, 0.25);
+        }
+        .menu-btn:active {
+            transform: translateZ(5px) scale(0.97);
+        }
+        .menu-btn.primary {
+            background: linear-gradient(135deg, #ffd700, #f0a500);
+            border-color: #ffd700;
+            color: #1a1a2e;
+            font-weight: 800;
+        }
+        .menu-btn.primary:hover {
+            background: linear-gradient(135deg, #ffe44d, #f5b500);
+            box-shadow: 0 8px 40px rgba(255, 215, 0, 0.5);
+        }
+
+        /* Модальные окна */
+        .modal-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.8);
+            backdrop-filter: blur(10px);
+            z-index: 25;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 30px;
+            border-radius: 16px;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s ease;
+            transform-style: preserve-3d;
+        }
+        .modal-overlay.active {
+            opacity: 1;
+            pointer-events: all;
+        }
+        .modal-box {
+            background: rgba(20, 20, 40, 0.95);
+            border: 1px solid rgba(255, 215, 0, 0.2);
+            border-radius: 20px;
+            padding: 30px 24px;
+            max-width: 340px;
+            width: 100%;
+            transform: translateZ(40px);
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+        .modal-box h3 {
+            color: #ffd700;
+            font-size: 24px;
+            margin-bottom: 16px;
+            text-align: center;
+            letter-spacing: 1px;
+        }
+        .modal-close {
+            float: right;
+            background: none;
+            border: none;
+            color: rgba(255, 255, 255, 0.3);
+            font-size: 24px;
+            cursor: pointer;
+            transition: color 0.2s;
+        }
+        .modal-close:hover {
+            color: #fff;
+        }
+
+        /* Достижения внутри модалки */
+        .achievement-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            background: rgba(255, 255, 255, 0.03);
+            padding: 10px 14px;
+            border-radius: 12px;
+            border-left: 3px solid #555;
+            margin-bottom: 8px;
+            transition: all 0.2s;
+        }
+        .achievement-item.unlocked {
+            border-left-color: #ffd700;
+            background: rgba(255, 215, 0, 0.06);
+        }
+        .achievement-item .icon {
+            font-size: 22px;
+            width: 32px;
+            text-align: center;
+        }
+        .achievement-item .info {
+            flex: 1;
+        }
+        .achievement-item .info .name {
+            font-weight: 600;
+            font-size: 14px;
+            color: #fff;
+        }
+        .achievement-item .info .desc {
+            font-size: 12px;
+            color: rgba(255, 255, 255, 0.4);
+        }
+        .achievement-item .progress {
+            font-size: 13px;
+            color: rgba(255, 255, 255, 0.5);
+            background: rgba(0, 0, 0, 0.3);
+            padding: 2px 10px;
+            border-radius: 12px;
+        }
+        .achievement-item.unlocked .progress {
+            color: #ffd700;
+        }
+
+        /* Настройки */
+        .setting-group {
+            margin: 16px 0;
+        }
+        .setting-label {
+            color: rgba(255, 255, 255, 0.6);
+            font-size: 15px;
+            display: block;
+            margin-bottom: 8px;
+        }
+        .setting-options {
+            display: flex;
+            gap: 12px;
+            justify-content: center;
+        }
+        .setting-option {
+            background: rgba(255, 255, 255, 0.05);
+            border: 2px solid rgba(255, 255, 255, 0.1);
+            border-radius: 30px;
+            padding: 8px 24px;
+            color: #fff;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-weight: 600;
+        }
+        .setting-option.active {
+            border-color: #ffd700;
+            background: rgba(255, 215, 0, 0.15);
+            color: #ffd700;
+        }
+        .setting-option:hover {
+            background: rgba(255, 215, 0, 0.05);
+        }
+
+        /* Подсказка */
+        .controls-hint {
+            position: absolute;
+            bottom: 16px;
+            left: 50%;
+            transform: translateX(-50%) translateZ(20px);
+            color: rgba(255, 255, 255, 0.15);
+            font-size: 12px;
+            z-index: 5;
+            background: rgba(0, 0, 0, 0.3);
+            padding: 4px 16px;
+            border-radius: 12px;
+            backdrop-filter: blur(2px);
+            pointer-events: none;
+            white-space: nowrap;
+        }
+
+        /* Сенсорные кнопки (показываются только если в настройках выбран "Телефон") */
+        .touch-controls {
+            display: none;
+            position: absolute;
+            bottom: 20px;
+            left: 0;
+            right: 0;
+            padding: 0 16px;
+            justify-content: space-between;
+            z-index: 15;
+            pointer-events: none;
+        }
+        .touch-btn {
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.08);
+            backdrop-filter: blur(6px);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            color: #fff;
+            font-size: 26px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            pointer-events: all;
+            transition: background 0.15s;
+            -webkit-tap-highlight-color: transparent;
+            transform: translateZ(10px);
+        }
+        .touch-btn:active {
+            background: rgba(255, 255, 255, 0.2);
+            transform: scale(0.9) translateZ(5px);
+        }
+        .touch-left {
+            display: flex;
+            gap: 10px;
+        }
+        .touch-right {
+            display: flex;
+            gap: 10px;
+        }
+        .touch-horn {
+            position: absolute;
+            bottom: 100px;
+            right: 20px;
+            width: 56px;
+            height: 56px;
+            background: rgba(255, 215, 0, 0.15);
+            border: 1px solid rgba(255, 215, 0, 0.25);
+            border-radius: 50%;
+            color: #ffd700;
+            font-size: 28px;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            pointer-events: all;
+            backdrop-filter: blur(4px);
+            z-index: 15;
+            transform: translateZ(15px);
+        }
+        .touch-horn:active {
+            transform: scale(0.85) translateZ(5px);
+            background: rgba(255, 215, 0, 0.3);
+        }
+
+        @media (max-width: 460px) {
+            .game-wrapper {
+                padding: 10px;
+                border-radius: 16px;
+            }
+            canvas {
+                width: 100%;
+                height: auto;
+                aspect-ratio: 400 / 700;
+            }
+            .hud-item {
+                font-size: 12px;
+                padding: 4px 10px;
+            }
+            .controls-hint {
+                display: none;
+            }
+            .overlay-title {
+                font-size: 34px;
+            }
+            .menu-btn {
+                font-size: 16px;
+                padding: 12px 16px;
+            }
+            .modal-box {
+                padding: 20px 16px;
+            }
+        }
+
+        /* Показываем сенсорное управление только если выбрано "Телефон" */
+        .touch-controls.visible,
+        .touch-horn.visible {
+            display: flex !important;
+        }
+        .touch-horn.visible {
+            display: flex !important;
+        }
+
+        /* Фоновый 3D-эффект */
+        .overlay::before {
+            content: '';
+            position: absolute;
+            top: -20%;
+            left: -20%;
+            width: 140%;
+            height: 140%;
+            background: radial-gradient(circle at 50% 50%, rgba(255, 215, 0, 0.03) 0%, transparent 70%);
+            transform: rotateX(20deg) translateZ(-100px);
+            pointer-events: none;
+            z-index: -1;
+        }
+        .overlay::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: repeating-linear-gradient(transparent 0px, rgba(255, 255, 255, 0.02) 2px, transparent 4px);
+            transform: rotateX(60deg) translateZ(-150px) scale(2);
+            pointer-events: none;
+            z-index: -1;
+            animation: roadLines 10s linear infinite;
+        }
+        @keyframes roadLines {
+            0% {
+                transform: rotateX(60deg) translateZ(-150px) scale(2) translateY(0);
+            }
+            100% {
+                transform: rotateX(60deg) translateZ(-150px) scale(2) translateY(100%);
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="game-wrapper">
+        <div class="game-container">
+
+            <!-- Canvas -->
+            <canvas id="gameCanvas" width="400" height="700"></canvas>
+
+            <!-- HUD -->
+            <div class="hud">
+                <div class="hud-item">🏆 <span id="scoreDisplay">0</span></div>
+                <div class="hud-item hud-speed">⚡ <span id="speedDisplay">0</span> км/ч</div>
+                <div class="hud-item">❤️ <span id="livesDisplay">3</span></div>
+                <div class="hud-item hud-horn" id="hornBtn">📯</div>
+            </div>
+
+            <!-- Вспышка сигнала -->
+            <div class="horn-flash" id="hornFlash">📯 BEEP!</div>
+
+            <!-- Главное меню -->
+            <div class="overlay" id="startOverlay">
+                <div class="overlay-content">
+                    <div class="overlay-title">🏁 <span class="highlight">ГОНКИ</span></div>
+                    <button class="menu-btn primary" id="playBtn">▶ Играть</button>
+                    <button class="menu-btn" id="achievementsBtn">🏅 Достижения</button>
+                    <button class="menu-btn" id="settingsBtn">⚙️ Настройки</button>
+                </div>
+            </div>
+
+            <!-- Game Over -->
+            <div class="overlay hidden" id="gameOverOverlay">
+                <div class="overlay-content">
+                    <div class="overlay-title" style="font-size:44px;">💥 <span class="highlight">Game Over</span></div>
+                    <div class="overlay-score" style="color:#fff; font-size:20px; margin-bottom:20px;">Счёт: <span id="finalScore" style="color:#ffd700;">0</span></div>
+                    <button class="menu-btn primary" id="restartBtn">🔄 Заново</button>
+                    <button class="menu-btn" id="menuBtn" style="margin-top:8px;">🏠 Меню</button>
+                </div>
+            </div>
+
+            <!-- Модалка достижений -->
+            <div class="modal-overlay" id="achievementsModal">
+                <div class="modal-box">
+                    <button class="modal-close" id="achievementsClose">✕</button>
+                    <h3>🏅 Достижения</h3>
+                    <div id="achievementsList" style="display:flex; flex-direction:column; gap:8px; margin-top:8px;">
+                        <!-- Заполняется JS -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Модалка настроек -->
+            <div class="modal-overlay" id="settingsModal">
+                <div class="modal-box">
+                    <button class="modal-close" id="settingsClose">✕</button>
+                    <h3>⚙️ Настройки</h3>
+                    <div class="setting-group">
+                        <span class="setting-label">Управление</span>
+                        <div class="setting-options">
+                            <span class="setting-option" data-control="pc">🖥️ ПК</span>
+                            <span class="setting-option" data-control="phone">📱 Телефон</span>
+                        </div>
+                    </div>
+                    <div style="margin-top:12px; color:rgba(255,255,255,0.3); font-size:13px; text-align:center;">
+                        Выбор определяет отображение кнопок на экране.
+                    </div>
+                </div>
+            </div>
+
+            <!-- Подсказка -->
+            <div class="controls-hint">← ↑ ↓ →  ·  WASD  ·  Пробел/H — сигнал</div>
+
+            <!-- Сенсорные кнопки (показываются если выбрано "Телефон") -->
+            <div class="touch-controls" id="touchControls">
+                <div class="touch-left">
+                    <button class="touch-btn" id="touchLeft">◀</button>
+                    <button class="touch-btn" id="touchUp">▲</button>
+                    <button class="touch-btn" id="touchDown">▼</button>
+                </div>
+                <div class="touch-right">
+                    <button class="touch-btn" id="touchRight">▶</button>
+                </div>
+            </div>
+            <div class="touch-horn" id="touchHorn">📯</div>
+
+        </div>
+    </div>
+
+    <script>
+        // ============================================================
+        //  ИГРА  —  полная логика (без изменений, кроме интеграции с меню)
+        // ============================================================
+
+        // -------- DOM --------
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreSpan = document.getElementById('scoreDisplay');
+        const speedSpan = document.getElementById('speedDisplay');
+        const livesSpan = document.getElementById('livesDisplay');
+        const finalScoreSpan = document.getElementById('finalScore');
+
+        const startOverlay = document.getElementById('startOverlay');
+        const gameOverOverlay = document.getElementById('gameOverOverlay');
+        const playBtn = document.getElementById('playBtn');
+        const restartBtn = document.getElementById('restartBtn');
+        const menuBtn = document.getElementById('menuBtn');
+        const hornBtn = document.getElementById('hornBtn');
+        const hornFlash = document.getElementById('hornFlash');
+
+        const achievementsBtn = document.getElementById('achievementsBtn');
+        const achievementsModal = document.getElementById('achievementsModal');
+        const achievementsClose = document.getElementById('achievementsClose');
+        const achievementsList = document.getElementById('achievementsList');
+
+        const settingsBtn = document.getElementById('settingsBtn');
+        const settingsModal = document.getElementById('settingsModal');
+        const settingsClose = document.getElementById('settingsClose');
+        const settingOptions = document.querySelectorAll('.setting-option');
+
+        const touchControls = document.getElementById('touchControls');
+        const touchHorn = document.getElementById('touchHorn');
+        const touchLeft = document.getElementById('touchLeft');
+        const touchRight = document.getElementById('touchRight');
+        const touchUp = document.getElementById('touchUp');
+        const touchDown = document.getElementById('touchDown');
+
+        // -------- Константы --------
+        const W = 400,
+            H = 700;
+        const ROAD_LEFT = 60,
+            ROAD_RIGHT = 340,
+            ROAD_WIDTH = ROAD_RIGHT - ROAD_LEFT;
+        const LANE_COUNT = 3,
+            LANE_WIDTH = ROAD_WIDTH / LANE_COUNT;
+
+        // -------- Состояние игры --------
+        let game = {
+            running: false,
+            over: false,
+            score: 0,
+            lives: 3,
+            speed: 3,
+            maxSpeed: 12,
+            frame: 0,
+            distance: 0,
+            totalCoins: 0,
+            totalDistance: 0,
+            gamesPlayed: 0,
+            maxSpeedReached: 0,
+            bestFramesWithoutHit: 0,
+            survivedFramesWithoutHit: 0,
+        };
+
+        const player = {
+            x: 200,
+            y: 580,
+            w: 32,
+            h: 50,
+            speed: 5,
+            invincible: 0,
+        };
+
+        let enemies = [];
+        let coins = [];
+        let roadMarkings = [];
+        let particles = [];
+        const keys = { left: false, right: false, up: false, down: false };
+
+        // -------- Звук --------
+        let audioCtx = null;
+
+        function playHorn() {
+            try {
+                if (!audioCtx) audioCtx = new(window.AudioContext || window.webkitAudioContext)();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(350, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(180, audioCtx.currentTime + 0.25);
+                gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.3);
+            } catch (e) { /* тихо */ }
+        }
+
+        function triggerHorn() {
+            if (!game.running || game.over) return;
+            playHorn();
+            hornFlash.classList.remove('show');
+            void hornFlash.offsetWidth;
+            hornFlash.classList.add('show');
+            setTimeout(() => hornFlash.classList.remove('show'), 500);
+        }
+
+        // -------- Вспомогательное --------
+        function random(a, b) { return Math.random() * (b - a) + a; }
+
+        function randomInt(a, b) { return Math.floor(random(a, b + 1)); }
+
+        function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
+
+        function rectCollide(a, b) {
+            return a.x < b.x + b.w && a.x + a.w > b.x &&
+                a.y < b.y + b.h && a.y + a.h > b.y;
+        }
+
+        CanvasRenderingContext2D.prototype.roundRect = function(x, y, w, h, r) {
+            if (r > w / 2) r = w / 2;
+            if (r > h / 2) r = h / 2;
+            this.moveTo(x + r, y);
+            this.arcTo(x + w, y, x + w, y + h, r);
+            this.arcTo(x + w, y + h, x, y + h, r);
+            this.arcTo(x, y + h, x, y, r);
+            this.arcTo(x, y, x + w, y, r);
+            this.closePath();
+            return this;
+        };
+
+        function darkenColor(hex, factor) {
+            let r = parseInt(hex.slice(1, 2), 16) * 17 || parseInt(hex.slice(1, 3), 16);
+            let g = parseInt(hex.slice(2, 3), 16) * 17 || parseInt(hex.slice(3, 5), 16);
+            let b = parseInt(hex.slice(3, 4), 16) * 17 || parseInt(hex.slice(5, 7), 16);
+            r = Math.floor(r * factor);
+            g = Math.floor(g * factor);
+            b = Math.floor(b * factor);
+            return `rgb(${r},${g},${b})`;
+        }
+
+        // -------- Сохранение статистики --------
+        function saveStats() {
+            const data = {
+                totalCoins: game.totalCoins || 0,
+                totalDistance: game.totalDistance || 0,
+                gamesPlayed: game.gamesPlayed || 0,
+                maxSpeedReached: game.maxSpeedReached || 0,
+                bestFramesWithoutHit: game.bestFramesWithoutHit || 0,
+            };
+            localStorage.setItem('racing_stats', JSON.stringify(data));
+        }
+
+        function loadStats() {
+            const raw = localStorage.getItem('racing_stats');
+            if (raw) {
+                try {
+                    const data = JSON.parse(raw);
+                    game.totalCoins = data.totalCoins || 0;
+                    game.totalDistance = data.totalDistance || 0;
+                    game.gamesPlayed = data.gamesPlayed || 0;
+                    game.maxSpeedReached = data.maxSpeedReached || 0;
+                    game.bestFramesWithoutHit = data.bestFramesWithoutHit || 0;
+                } catch (e) {}
+            }
+        }
+
+        // -------- Настройки --------
+        function loadSettings() {
+            const control = localStorage.getItem('racing_control') || 'pc';
+            setControl(control);
+        }
+
+        function setControl(mode) {
+            localStorage.setItem('racing_control', mode);
+            document.querySelectorAll('.setting-option').forEach(el => {
+                el.classList.toggle('active', el.dataset.control === mode);
+            });
+            // Показываем/скрываем сенсорные кнопки
+            if (mode === 'phone') {
+                touchControls.classList.add('visible');
+                touchHorn.classList.add('visible');
+            } else {
+                touchControls.classList.remove('visible');
+                touchHorn.classList.remove('visible');
+            }
+        }
+
+        // -------- Достижения --------
+        const ACHIEVEMENTS = [{
+            id: 'first_ride',
+            name: 'Первая поездка',
+            desc: 'Сыграйте первую гонку',
+            icon: '🚗',
+            check: () => game.gamesPlayed >= 1,
+            progress: () => Math.min(100, game.gamesPlayed * 100),
+        }, {
+            id: 'speedster',
+            name: 'Скоростной',
+            desc: 'Достигните скорости > 100 км/ч',
+            icon: '⚡',
+            check: () => game.maxSpeedReached >= 100,
+            progress: () => Math.min(100, (game.maxSpeedReached / 100) * 100),
+        }, {
+            id: 'collector',
+            name: 'Коллекционер',
+            desc: 'Соберите 50 монет за всё время',
+            icon: '🪙',
+            check: () => game.totalCoins >= 50,
+            progress: () => Math.min(100, (game.totalCoins / 50) * 100),
+        }, {
+            id: 'marathon',
+            name: 'Марафонец',
+            desc: 'Проедьте 10 км за всё время',
+            icon: '🏁',
+            check: () => game.totalDistance >= 10,
+            progress: () => Math.min(100, (game.totalDistance / 10) * 100),
+        }, {
+            id: 'immortal',
+            name: 'Бессмертный',
+            desc: 'Выживите 30 секунд без потери жизней',
+            icon: '💪',
+            check: () => game.bestFramesWithoutHit >= 30 * 60,
+            progress: () => Math.min(100, (game.bestFramesWithoutHit / (30 * 60)) * 100),
+        }, ];
+
+        function updateAchievementsUI() {
+            let html = '';
+            for (const ach of ACHIEVEMENTS) {
+                const unlocked = ach.check();
+                const prog = Math.min(100, ach.progress());
+                const label = unlocked ? '✅' : `${Math.floor(prog)}%`;
+                html += `
+                    <div class="achievement-item ${unlocked ? 'unlocked' : ''}">
+                        <div class="icon">${ach.icon}</div>
+                        <div class="info">
+                            <div class="name">${ach.name}</div>
+                            <div class="desc">${ach.desc}</div>
+                        </div>
+                        <div class="progress">${label}</div>
+                    </div>
+                `;
+            }
+            achievementsList.innerHTML = html;
+        }
+
+        // -------- Инициализация разметки --------
+        function initRoadMarkings() {
+            roadMarkings = [];
+            for (let i = 0; i < 20; i++) roadMarkings.push({ y: i * 40, lane: 0 });
+        }
+        initRoadMarkings();
+
+        // -------- Спавн --------
+        function spawnEnemy() {
+            const w = random(28, 40);
+            const h = random(44, 56);
+            const lane = randomInt(0, LANE_COUNT - 1);
+            const x = ROAD_LEFT + lane * LANE_WIDTH + (LANE_WIDTH - w) / 2;
+            const colors = ['#e74c3c', '#e67e22', '#2ecc71', '#3498db', '#9b59b6', '#1abc9c', '#e84393', '#fd79a8'];
+            const color = colors[randomInt(0, colors.length - 1)];
+            enemies.push({
+                x,
+                y: -h,
+                w,
+                h,
+                lane,
+                color,
+                speed: random(1.2, 2.8),
+                scored: false,
+            });
+        }
+
+        function spawnCoin() {
+            const r = 10;
+            const lane = randomInt(0, LANE_COUNT - 1);
+            const x = ROAD_LEFT + lane * LANE_WIDTH + LANE_WIDTH / 2;
+            coins.push({ x: x - r, y: -20, r, lane, collected: false, bob: random(0, Math.PI * 2) });
+        }
+
+        function spawnParticles(x, y, color, count = 20) {
+            for (let i = 0; i < count; i++) {
+                const angle = random(0, Math.PI * 2);
+                const speed = random(1, 6);
+                particles.push({
+                    x,
+                    y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed - 1,
+                    life: random(20, 50),
+                    maxLife: 50,
+                    size: random(2, 6),
+                    color,
+                });
+            }
+        }
+
+        // -------- Сброс / старт --------
+        function resetGame() {
+            game.running = false;
+            game.over = false;
+            game.score = 0;
+            game.lives = 3;
+            game.speed = 3;
+            game.frame = 0;
+            game.distance = 0;
+            game.survivedFramesWithoutHit = 0;
+            player.x = 200;
+            player.y = 580;
+            player.invincible = 0;
+            enemies = [];
+            coins = [];
+            particles = [];
+            initRoadMarkings();
+            updateHUD();
+            startOverlay.classList.remove('hidden');
+            gameOverOverlay.classList.add('hidden');
+        }
+
+        function startGame() {
+            resetGame();
+            game.running = true;
+            game.over = false;
+            game.gamesPlayed++;
+            startOverlay.classList.add('hidden');
+            gameOverOverlay.classList.add('hidden');
+            for (let i = 0; i < 3; i++) {
+                setTimeout(() => { if (game.running) spawnEnemy(); }, i * 600);
+            }
+            setTimeout(() => { if (game.running) spawnCoin(); }, 800);
+            updateHUD();
+        }
+
+        function gameOver() {
+            game.running = false;
+            game.over = true;
+            game.totalDistance += game.distance / 100;
+            if (game.speed * 18 + 20 > game.maxSpeedReached) {
+                game.maxSpeedReached = Math.floor(game.speed * 18 + 20);
+            }
+            if (game.survivedFramesWithoutHit > game.bestFramesWithoutHit) {
+                game.bestFramesWithoutHit = game.survivedFramesWithoutHit;
+            }
+            saveStats();
+            updateAchievementsUI();
+            finalScoreSpan.textContent = Math.floor(game.score);
+            gameOverOverlay.classList.remove('hidden');
+            spawnParticles(player.x + player.w / 2, player.y + player.h / 2, '#ff6b6b', 40);
+            spawnParticles(player.x + player.w / 2, player.y + player.h / 2, '#ffd93d', 30);
+        }
+
+        function goToMenu() {
+            game.over = false;
+            game.running = false;
+            resetGame();
+            startOverlay.classList.remove('hidden');
+            gameOverOverlay.classList.add('hidden');
+        }
+
+        // -------- HUD --------
+        function updateHUD() {
+            scoreSpan.textContent = Math.floor(game.score);
+            speedSpan.textContent = Math.floor(game.speed * 18 + 20);
+            livesSpan.textContent = game.lives;
+        }
+
+        // -------- Логика --------
+        function update() {
+            if (!game.running || game.over) return;
+            game.frame++;
+            const speed = game.speed;
+
+            if (game.speed < game.maxSpeed) game.speed += 0.0015;
+            game.distance += speed;
+            game.score += speed * 0.08;
+
+            let dx = 0,
+                dy = 0;
+            if (keys.left) dx = -player.speed;
+            if (keys.right) dx = player.speed;
+            if (keys.up) dy = -player.speed;
+            if (keys.down) dy = player.speed;
+            if (dx !== 0 && dy !== 0) { dx *= 0.707;
+                dy *= 0.707; }
+            player.x += dx;
+            player.y += dy;
+            player.x = clamp(player.x, ROAD_LEFT, ROAD_RIGHT - player.w);
+            player.y = clamp(player.y, 40, H - player.h - 20);
+
+            if (player.invincible > 0) player.invincible--;
+            else {
+                game.survivedFramesWithoutHit++;
+            }
+
+            for (const m of roadMarkings) {
+                m.y += speed;
+                if (m.y > H + 20) m.y -= (H + 40);
+            }
+
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                const e = enemies[i];
+                e.y += speed * e.speed;
+                if (e.y > H + 60) { enemies.splice(i, 1); continue; }
+                if (player.invincible === 0 && rectCollide(player, e)) {
+                    game.lives--;
+                    updateHUD();
+                    spawnParticles(player.x + player.w / 2, player.y + player.h / 2, '#ff6b6b', 25);
+                    player.invincible = 60;
+                    game.survivedFramesWithoutHit = 0;
+                    if (game.lives <= 0) { gameOver(); return; }
+                    enemies.splice(i, 1);
+                    continue;
+                }
+                if (!e.scored && e.y > player.y + player.h + 20) {
+                    e.scored = true;
+                    game.score += 15;
+                }
+            }
+
+            for (let i = coins.length - 1; i >= 0; i--) {
+                const c = coins[i];
+                c.y += speed * 1.2;
+                c.bob += 0.06;
+                if (c.y > H + 30) { coins.splice(i, 1); continue; }
+                const cx = c.x + c.r,
+                    cy = c.y + c.r + Math.sin(c.bob) * 2;
+                const dist = Math.hypot((player.x + player.w / 2) - cx, (player.y + player.h / 2) - cy);
+                if (dist < c.r + 18) {
+                    game.score += 50;
+                    game.totalCoins++;
+                    spawnParticles(cx, cy, '#ffd700', 12);
+                    coins.splice(i, 1);
+                    updateHUD();
+                    saveStats();
+                    updateAchievementsUI();
+                    continue;
+                }
+            }
+
+            const spawnRate = Math.max(15, 60 - game.frame * 0.008);
+            if (game.frame % Math.floor(spawnRate) === 0 && enemies.length < 12) spawnEnemy();
+            if (game.frame % 120 === 0 && coins.length < 5) spawnCoin();
+
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.vy += 0.05;
+                p.life--;
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+
+            updateHUD();
+        }
+
+        // -------- Отрисовка --------
+        function draw() {
+            ctx.clearRect(0, 0, W, H);
+
+            const grad = ctx.createLinearGradient(0, 0, 0, H);
+            grad.addColorStop(0, '#1a3a1a');
+            grad.addColorStop(0.5, '#2d5a2d');
+            grad.addColorStop(1, '#1a3a1a');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, W, H);
+            ctx.fillStyle = '#2c3e50';
+            ctx.fillRect(ROAD_LEFT, 0, ROAD_WIDTH, H);
+            ctx.fillStyle = '#7f8c8d';
+            ctx.fillRect(ROAD_LEFT - 4, 0, 4, H);
+            ctx.fillRect(ROAD_RIGHT, 0, 4, H);
+
+            ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+            ctx.lineWidth = 3;
+            ctx.setLineDash([20, 25]);
+            for (const m of roadMarkings) {
+                const x = ROAD_LEFT + m.lane * LANE_WIDTH + LANE_WIDTH / 2;
+                ctx.beginPath();
+                ctx.moveTo(x, m.y);
+                ctx.lineTo(x, m.y + 30);
+                ctx.stroke();
+            }
+            ctx.setLineDash([]);
+
+            for (const c of coins) {
+                const cx = c.x + c.r,
+                    cy = c.y + c.r + Math.sin(c.bob) * 2;
+                const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, c.r * 2.5);
+                glow.addColorStop(0, 'rgba(255,215,0,0.3)');
+                glow.addColorStop(1, 'rgba(255,215,0,0)');
+                ctx.fillStyle = glow;
+                ctx.beginPath();
+                ctx.arc(cx, cy, c.r * 2.5, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.shadowColor = '#ffd700';
+                ctx.shadowBlur = 12;
+                ctx.fillStyle = '#ffd700';
+                ctx.beginPath();
+                ctx.arc(cx, cy, c.r, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.shadowBlur = 0;
+                ctx.fillStyle = 'rgba(255,255,255,0.4)';
+                ctx.beginPath();
+                ctx.arc(cx - 3, cy - 4, 3, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#b8860b';
+                ctx.font = 'bold 11px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('$', cx + 1, cy + 1);
+            }
+
+            for (const e of enemies) {
+                ctx.shadowColor = 'rgba(0,0,0,0.4)';
+                ctx.shadowBlur = 16;
+                ctx.shadowOffsetY = 4;
+                const gradCar = ctx.createLinearGradient(e.x, e.y, e.x + e.w, e.y + e.h);
+                gradCar.addColorStop(0, e.color);
+                gradCar.addColorStop(0.6, darkenColor(e.color, 0.7));
+                ctx.fillStyle = gradCar;
+                ctx.shadowColor = 'rgba(0,0,0,0.5)';
+                ctx.shadowBlur = 20;
+                ctx.shadowOffsetY = 4;
+                ctx.beginPath();
+                ctx.roundRect(e.x, e.y, e.w, e.h, 6);
+                ctx.fill();
+                ctx.shadowBlur = 0;
+                ctx.fillStyle = 'rgba(150,220,255,0.25)';
+                const wx = e.x + 4,
+                    wy = e.y + 4,
+                    ww = e.w - 8,
+                    wh = e.h * 0.35;
+                ctx.beginPath();
+                ctx.roundRect(wx, wy, ww, wh, 3);
+                ctx.fill();
+                ctx.fillStyle = 'rgba(150,220,255,0.15)';
+                ctx.beginPath();
+                ctx.roundRect(wx, e.y + e.h - wh - 4, ww, wh, 3);
+                ctx.fill();
+                ctx.fillStyle = '#ffeb3b';
+                ctx.shadowColor = '#ffeb3b';
+                ctx.shadowBlur = 8;
+                ctx.beginPath();
+                ctx.arc(e.x + 6, e.y + e.h - 4, 3, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.beginPath();
+                ctx.arc(e.x + e.w - 6, e.y + e.h - 4, 3, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.shadowBlur = 0;
+            }
+
+            ctx.shadowColor = 'rgba(0,0,0,0.6)';
+            ctx.shadowBlur = 24;
+            ctx.shadowOffsetY = 6;
+            if (player.invincible > 0 && Math.floor(player.invincible / 6) % 2 === 0) ctx.globalAlpha = 0.4;
+            const px = player.x,
+                py = player.y,
+                pw = player.w,
+                ph = player.h;
+            const pGrad = ctx.createLinearGradient(px, py, px + pw, py + ph);
+            pGrad.addColorStop(0, '#e74c3c');
+            pGrad.addColorStop(0.5, '#c0392b');
+            pGrad.addColorStop(1, '#a93226');
+            ctx.fillStyle = pGrad;
+            ctx.beginPath();
+            ctx.roundRect(px, py, pw, ph, 8);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = 'rgba(255,255,255,0.08)';
+            ctx.beginPath();
+            ctx.roundRect(px + 4, py + 4, pw - 8, ph * 0.3, 4);
+            ctx.fill();
+            ctx.fillStyle = 'rgba(150,220,255,0.3)';
+            ctx.beginPath();
+            ctx.roundRect(px + 5, py + 6, pw - 10, 14, 3);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.roundRect(px + 5, py + ph - 18, pw - 10, 12, 3);
+            ctx.fill();
+            ctx.shadowColor = '#ffeb3b';
+            ctx.shadowBlur = 12;
+            ctx.fillStyle = '#ffeb3b';
+            ctx.beginPath();
+            ctx.arc(px + 6, py + 2, 4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(px + pw - 6, py + 2, 4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.shadowColor = '#ff1744';
+            ctx.shadowBlur = 10;
+            ctx.fillStyle = '#ff1744';
+            ctx.beginPath();
+            ctx.arc(px + 6, py + ph - 2, 4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(px + pw - 6, py + ph - 2, 4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+            ctx.globalAlpha = 1;
+
+            for (const p of particles) {
+                const alpha = p.life / p.maxLife;
+                ctx.globalAlpha = alpha;
+                ctx.fillStyle = p.color;
+                ctx.shadowBlur = 8;
+                ctx.shadowColor = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size * alpha, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.globalAlpha = 1;
+            ctx.shadowBlur = 0;
+
+            if (game.running) {
+                ctx.fillStyle = 'rgba(255,255,255,0.03)';
+                for (let i = 0; i < 8; i++) {
+                    const y = (game.frame * 2 + i * 80) % (H + 40) - 20;
+                    ctx.fillRect(ROAD_LEFT + 10, y, 4, 30);
+                    ctx.fillRect(ROAD_RIGHT - 14, y, 4, 30);
+                }
+            }
+            if (game.running || game.over) {
+                ctx.fillStyle = 'rgba(255,255,255,0.08)';
+                ctx.font = '12px monospace';
+                ctx.textAlign = 'right';
+                ctx.textBaseline = 'bottom';
+                const km = Math.floor(game.distance / 100);
+                ctx.fillText(`${km} км`, ROAD_RIGHT - 10, H - 10);
+            }
+        }
+
+        // -------- Цикл --------
+        function gameLoop() {
+            update();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        // -------- Управление --------
+        document.addEventListener('keydown', (e) => {
+            const key = e.key;
+            if (key === 'ArrowLeft' || key === 'a' || key === 'A') { keys.left = true;
+                e.preventDefault(); }
+            if (key === 'ArrowRight' || key === 'd' || key === 'D') { keys.right = true;
+                e.preventDefault(); }
+            if (key === 'ArrowUp' || key === 'w' || key === 'W') { keys.up = true;
+                e.preventDefault(); }
+            if (key === 'ArrowDown' || key === 's' || key === 'S') { keys.down = true;
+                e.preventDefault(); }
+            if (key === ' ' || key === 'h' || key === 'H') { triggerHorn();
+                e.preventDefault(); }
+        });
+        document.addEventListener('keyup', (e) => {
+            const key = e.key;
+            if (key === 'ArrowLeft' || key === 'a' || key === 'A') { keys.left = false;
+                e.preventDefault(); }
+            if (key === 'ArrowRight' || key === 'd' || key === 'D') { keys.right = false;
+                e.preventDefault(); }
+            if (key === 'ArrowUp' || key === 'w' || key === 'W') { keys.up = false;
+                e.preventDefault(); }
+            if (key === 'ArrowDown' || key === 's' || key === 'S') { keys.down = false;
+                e.preventDefault(); }
+        });
+
+        // Сенсор
+        function setupTouch(btn, keyOn) {
+            if (!btn) return;
+            const start = (e) => { e.preventDefault();
+                keys[keyOn] = true; };
+            const end = (e) => { e.preventDefault();
+                keys[keyOn] = false; };
+            btn.addEventListener('touchstart', start, { passive: false });
+            btn.addEventListener('touchend', end, { passive: false });
+            btn.addEventListener('touchcancel', end);
+            btn.addEventListener('mousedown', start);
+            btn.addEventListener('mouseup', end);
+            btn.addEventListener('mouseleave', end);
+        }
+        setupTouch(touchLeft, 'left');
+        setupTouch(touchRight, 'right');
+        setupTouch(touchUp, 'up');
+        setupTouch(touchDown, 'down');
+
+        touchHorn.addEventListener('click', triggerHorn);
+        touchHorn.addEventListener('touchstart', (e) => { e.preventDefault();
+            triggerHorn(); }, { passive: false });
+
+        hornBtn.addEventListener('click', triggerHorn);
+
+        // -------- Кнопки меню --------
+        playBtn.addEventListener('click', startGame);
+        restartBtn.addEventListener('click', startGame);
+        menuBtn.addEventListener('click', goToMenu);
+
+        // Достижения
+        achievementsBtn.addEventListener('click', () => {
+            updateAchievementsUI();
+            achievementsModal.classList.add('active');
+        });
+        achievementsClose.addEventListener('click', () => achievementsModal.classList.remove('active'));
+        achievementsModal.addEventListener('click', (e) => {
+            if (e.target === achievementsModal) achievementsModal.classList.remove('active');
+        });
+
+        // Настройки
+        settingsBtn.addEventListener('click', () => {
+            settingsModal.classList.add('active');
+        });
+        settingsClose.addEventListener('click', () => settingsModal.classList.remove('active'));
+        settingsModal.addEventListener('click', (e) => {
+            if (e.target === settingsModal) settingsModal.classList.remove('active');
+        });
+
+        settingOptions.forEach(el => {
+            el.addEventListener('click', () => {
+                const mode = el.dataset.control;
+                setControl(mode);
+                settingsModal.classList.remove('active');
+            });
+        });
+
+        // -------- Инициализация --------
+        loadStats();
+        loadSettings();
+        resetGame();
+        updateAchievementsUI();
+        gameLoop();
+
+        console.log('🏁 Гонки с меню: игра, достижения, настройки (ПК/Телефон)');
+    </script>
+</body>
+</html>
